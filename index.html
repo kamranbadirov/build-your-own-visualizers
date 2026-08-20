@@ -1,0 +1,1278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>80 Columns — a build-your-own-engine roadmap</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&family=Source+Sans+3:wght@400;500;600&display=swap" rel="stylesheet">
+<script>
+  // Runs before paint: avoids a white flash when dark mode is active.
+  try {
+    var raw = window.localStorage.getItem("eighty-columns:v1");
+    var t = raw && JSON.parse(raw).theme;
+    if (!t) t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  } catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  :root{
+    --paper:#faf9f6;
+    --card:#ffffff;
+    --line:#e3e0d9;
+    --line-soft:#efedE7;
+    --text:#1b1d20;
+    --muted:#5b616d;
+    --faint:#8b909b;
+    --accent:#2b5f8f;
+    --accent-hover:#24507a;
+    --accent-soft:#e9f0f7;
+    --accent-border:#c4d5e6;
+    --done:#2f7d55;
+    --partial:#8fb3d1;
+    --col-hover:#dcd8cf;
+    --code-bg:#f2f0ec;
+    --input-bg:#fdfcfa;
+    --nav-bg:#fcfbf9;
+    --sans:"Source Sans 3",system-ui,-apple-system,"Segoe UI",sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;
+    color-scheme:light;
+  }
+  html[data-theme="dark"]{
+    --paper:#15171b;
+    --card:#1d2026;
+    --line:#333941;
+    --line-soft:#262a31;
+    --text:#e7eaee;
+    --muted:#a4aab5;
+    --faint:#79808c;
+    --accent:#7db4e8;
+    --accent-hover:#9bc7f0;
+    --accent-soft:#1c2733;
+    --accent-border:#2f4a63;
+    --done:#5fb387;
+    --partial:#3f6c93;
+    --col-hover:#333941;
+    --code-bg:#262b33;
+    --input-bg:#191c21;
+    --nav-bg:#1a1d23;
+    color-scheme:dark;
+  }
+  html[data-theme="dark"] button.btn.solid{color:#0f1318}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--paper);color:var(--text);font-family:var(--sans);
+    font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased;
+    padding:0 0 72px;
+  }
+  .wrap{max-width:940px;margin:0 auto;padding:0 28px}
+
+  /* ---------- masthead ---------- */
+  .mast{
+    padding:44px 0 26px;display:flex;justify-content:space-between;
+    align-items:flex-end;gap:28px;flex-wrap:wrap;
+  }
+  .mast h1{font-size:33px;font-weight:600;letter-spacing:-.015em;line-height:1.15}
+  .mast .sub{font-size:17px;color:var(--muted);margin-top:4px}
+  .mast-right{display:flex;align-items:flex-end;gap:26px;flex-wrap:wrap}
+  .tally{display:flex;gap:32px}
+  .theme-btn{
+    font-family:var(--sans);font-size:15px;padding:9px 15px;cursor:pointer;
+    background:var(--card);border:1px solid var(--line);border-radius:4px;color:var(--muted);
+    display:flex;align-items:center;gap:8px;
+  }
+  .theme-btn:hover{border-color:var(--faint);color:var(--text)}
+  .store-note{font-size:15px;color:var(--faint);margin-top:10px}
+  .store-note.warn{color:var(--accent)}
+  .tally div{text-align:left}
+  .tally b{display:block;font-size:26px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+  .tally span{font-size:15px;color:var(--muted)}
+
+  /* ---------- progress bar ---------- */
+  .card-shell{margin:0 0 8px}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:6px;
+    padding:18px 20px 16px;
+  }
+  .card-legend{
+    display:flex;justify-content:space-between;align-items:baseline;gap:16px;
+    font-size:15px;color:var(--muted);margin-bottom:12px;
+  }
+  .cols{display:grid;grid-template-columns:repeat(80,1fr);gap:3px;height:44px}
+  .col{
+    background:var(--line-soft);border:0;padding:0;cursor:pointer;position:relative;
+    border-radius:2px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden;
+  }
+  .col:hover{background:var(--col-hover)}
+  .col i{display:block;width:100%;background:var(--accent);transition:height .2s ease}
+  .col.done i{background:var(--done)}
+  .col.partial i{background:var(--partial)}
+  .col.cur{outline:2px solid var(--accent);outline-offset:1px;z-index:2}
+
+  .phase-strip{display:grid;gap:3px;margin-top:14px}
+  .phase-strip button{
+    background:none;border:0;border-top:3px solid var(--line);
+    font-family:var(--sans);font-size:14.5px;color:var(--muted);
+    text-align:left;padding:8px 4px 0;cursor:pointer;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;
+  }
+  .phase-strip button:hover{color:var(--text);border-top-color:var(--faint)}
+  .phase-strip button[data-on="1"]{color:var(--accent);border-top-color:var(--accent);font-weight:600}
+
+  /* ---------- day ---------- */
+  .day{background:var(--card);border:1px solid var(--line);border-radius:6px;margin-top:26px;overflow:hidden}
+
+  .day-head{display:flex;gap:24px;padding:30px 32px 26px;align-items:flex-start;flex-wrap:wrap}
+  .num{font-size:15px;color:var(--muted);flex:none}
+  .num small{display:block;font-size:15px;color:var(--muted);margin-bottom:2px}
+  .num span{display:block;font-size:46px;font-weight:600;line-height:1;letter-spacing:-.03em;color:var(--accent)}
+  .day-head .txt{flex:1;min-width:240px}
+  .eyebrow{font-size:15px;color:var(--muted);margin-bottom:6px}
+  .day-head h2{font-size:30px;font-weight:600;letter-spacing:-.015em;line-height:1.25;max-width:24ch}
+  .mins{font-size:15px;color:var(--muted);margin-top:8px}
+
+  .why{
+    padding:24px 32px;background:var(--accent-soft);
+    border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  }
+  .why b{
+    display:block;font-size:15px;font-weight:600;color:var(--accent);margin-bottom:8px;
+  }
+  .why span{display:block;font-size:17px;line-height:1.65;max-width:68ch}
+
+  .tasks{padding:28px 32px 22px}
+  .tasks h3,.res h3,.notes h3{
+    font-size:15px;font-weight:600;color:var(--muted);margin-bottom:14px;
+  }
+  .task{
+    display:flex;gap:14px;align-items:flex-start;padding:13px 0;cursor:pointer;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .task:last-child{border-bottom:0}
+  .task input{margin-top:5px;width:18px;height:18px;flex:none;accent-color:var(--done);cursor:pointer}
+  .task span{font-size:17px;line-height:1.6;max-width:66ch}
+  .task input:checked + span{color:var(--faint);text-decoration:line-through}
+  .task code{font-family:var(--mono);font-size:15px;background:var(--code-bg);padding:1px 5px;border-radius:3px}
+
+  .res{padding:0 32px 24px}
+  .res a{
+    display:flex;justify-content:space-between;gap:16px;align-items:baseline;
+    color:var(--accent);text-decoration:none;font-size:17px;
+    padding:13px 16px;border:1px solid var(--line);border-radius:4px;margin-bottom:8px;
+  }
+  .res a:hover{background:var(--accent-soft);border-color:var(--accent-border)}
+  .res a em{font-size:15px;color:var(--faint);font-style:normal;white-space:nowrap}
+
+  .notes{padding:0 32px 26px}
+  textarea{
+    width:100%;min-height:96px;resize:vertical;background:var(--input-bg);
+    border:1px solid var(--line);border-radius:4px;
+    color:var(--text);font-family:var(--sans);font-size:16.5px;line-height:1.6;padding:14px;
+  }
+  textarea:focus{outline:none;border-color:var(--accent)}
+  textarea::placeholder{color:var(--faint)}
+
+  .nav{
+    display:flex;gap:12px;padding:20px 32px;border-top:1px solid var(--line);
+    flex-wrap:wrap;align-items:center;background:var(--nav-bg);
+  }
+  button.btn{
+    font-family:var(--sans);font-size:16px;font-weight:500;padding:11px 20px;cursor:pointer;
+    background:var(--card);border:1px solid var(--line);border-radius:4px;color:var(--text);
+  }
+  button.btn:hover{border-color:var(--faint)}
+  button.btn:disabled{color:var(--faint);cursor:default}
+  button.btn:disabled:hover{border-color:var(--line)}
+  button.btn.solid{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.btn.solid:hover{background:var(--accent-hover)}
+  .nav .spacer{flex:1}
+  .saved{font-size:15px;color:var(--faint)}
+
+  .note-strip{
+    margin-top:26px;padding:24px 28px;background:var(--card);
+    border:1px solid var(--line);border-radius:6px;
+    font-size:17px;color:var(--muted);line-height:1.65;max-width:72ch;
+  }
+  .note-strip b{color:var(--text);font-weight:600}
+
+  a:focus-visible,button:focus-visible,textarea:focus-visible,input:focus-visible{
+    outline:2px solid var(--accent);outline-offset:2px;
+  }
+
+  @media (max-width:760px){
+    body{font-size:16.5px}
+    .wrap{padding:0 16px}
+    .mast{padding:28px 0 20px}
+    .mast h1{font-size:27px}
+    .cols{height:34px;gap:2px}
+    .day-head{padding:24px 20px 20px;gap:18px}
+    .num span{font-size:38px}
+    .day-head h2{font-size:25px}
+    .why,.tasks,.res,.notes,.nav{padding-left:20px;padding-right:20px}
+    .tally{gap:22px}
+    .tally b{font-size:22px}
+    .phase-strip{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="mast">
+    <div>
+      <h1>80 Columns</h1>
+      <div class="sub">From render loop to pathfinder — 80 days, 120 hours</div>
+    </div>
+    <div class="mast-right">
+      <div class="tally">
+        <div><b id="tDays">0</b><span>Days done</span></div>
+        <div><b id="tHours">0</b><span>Hours logged</span></div>
+        <div><b id="tPct">0%</b><span>Complete</span></div>
+      </div>
+      <button class="theme-btn" id="theme" aria-pressed="false">Dark mode</button>
+    </div>
+  </header>
+
+  <div class="card-shell">
+    <div class="card">
+      <div class="card-legend"><span>Day 1</span><span>One block per day — click any block to jump there</span><span>Day 80</span></div>
+      <div class="cols" id="cols"></div>
+    </div>
+    <div class="phase-strip" id="phaseStrip"></div>
+  </div>
+
+  <section class="day">
+    <div class="day-head">
+      <div class="num"><small>Day</small><span id="dNum">1</span></div>
+      <div class="txt">
+        <div class="eyebrow" id="dPhase"></div>
+        <h2 id="dTitle"></h2>
+        <div class="mins" id="dMins"></div>
+      </div>
+    </div>
+
+    <div class="why"><b>Why this matters</b><span id="dWhy"></span></div>
+
+    <div class="tasks">
+      <h3>Today's work</h3>
+      <div id="dTasks"></div>
+    </div>
+
+    <div class="res" id="dResWrap">
+      <h3>Read / reference</h3>
+      <div id="dRes"></div>
+    </div>
+
+    <div class="notes">
+      <h3>Your log</h3>
+      <textarea id="dNote" placeholder="What broke, what clicked, what you'd look up tomorrow."></textarea>
+    </div>
+
+    <div class="nav">
+      <button class="btn" id="prev">← Previous</button>
+      <button class="btn solid" id="next">Next day →</button>
+      <button class="btn" id="jump">Jump to first unfinished</button>
+      <span class="spacer"></span>
+      <button class="btn" id="backup">Save a backup file</button>
+      <button class="btn" id="restore">Restore from file</button>
+      <input type="file" id="restoreInput" accept="application/json,.json" hidden>
+      <span class="saved" id="saved"></span>
+    </div>
+  </section>
+
+  <div class="note-strip">
+    <b>How to use this.</b> Open it, do the day, tick the boxes. Don't read ahead — the point is to hit each wall before you're told how to climb it.
+    If a day takes two sessions, take two sessions; the day numbers are units of work, not calendar days.
+    Buffer days exist because you <em>will</em> fall behind, and a plan with no slack is a plan you abandon in week three.
+    <div class="store-note" id="storeNote"></div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ==========================================================
+     Curriculum. 80 days × ~90 min = 120 hours.
+     t = title, w = why it matters, k = tasks, r = resources
+     ========================================================== */
+
+  const PHASES = [
+    { n: "I · The loop",        from: 1,  to: 14 },
+    { n: "II · Grid & input",   from: 15, to: 28 },
+    { n: "III · Record & replay", from: 29, to: 42 },
+    { n: "IV · Structures & graphs", from: 43, to: 58 },
+    { n: "V · The pathfinder",  from: 59, to: 72 },
+    { n: "VI · Speed & polish", from: 73, to: 80 }
+  ];
+
+  const R = {
+    canvas:   ["MDN — Canvas tutorial: basic usage", "https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Basic_usage"],
+    shapes:   ["MDN — Drawing shapes with canvas", "https://developer.mozilla.org/en-US/docs/Web/API/Canvas_API/Tutorial/Drawing_shapes"],
+    raf:      ["MDN — requestAnimationFrame", "https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame"],
+    timestep: ["Gaffer on Games — Fix Your Timestep", "https://gafferongames.com/post/fix_your_timestep/"],
+    gameloop: ["Game Programming Patterns — Game Loop", "https://gameprogrammingpatterns.com/game-loop.html"],
+    update:   ["Game Programming Patterns — Update Method", "https://gameprogrammingpatterns.com/update-method.html"],
+    easing:   ["Easings.net — easing function reference", "https://easings.net/"],
+    pointer:  ["MDN — Pointer events", "https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events"],
+    capture:  ["MDN — setPointerCapture", "https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture"],
+    life:     ["LifeWiki — Conway's Game of Life", "https://conwaylife.com/wiki/Conway%27s_Game_of_Life"],
+    grids:    ["Red Blob Games — Grids and graphs", "https://www.redblobgames.com/pathfinding/grids/graphs.html"],
+    astar:    ["Red Blob Games — Introduction to A*", "https://www.redblobgames.com/pathfinding/a-star/introduction.html"],
+    astarimpl:["Red Blob Games — A* implementation notes", "https://www.redblobgames.com/pathfinding/a-star/implementation.html"],
+    maze:     ["Jamis Buck — Recursive division maze", "https://weblog.jamisbuck.org/2011/1/12/maze-generation-recursive-division-algorithm.html"],
+    perf:     ["Chrome DevTools — Performance panel", "https://developer.chrome.com/docs/devtools/performance/"],
+    render:   ["web.dev — Rendering performance", "https://web.dev/articles/rendering-performance"],
+    typed:    ["MDN — Typed arrays", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Typed_arrays"],
+    visibility:["MDN — Page Visibility API", "https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API"],
+    motion:   ["MDN — prefers-reduced-motion", "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion"],
+    bigo:     ["MDN — Array methods (skim complexity notes)", "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array"],
+    devtools: ["Chrome DevTools — Debug JavaScript", "https://developer.chrome.com/docs/devtools/javascript/"]
+  };
+
+  const DAYS = [
+  /* ---------------- PHASE I — THE LOOP ---------------- */
+  { t:"A canvas and a rectangle", m:90,
+    w:"Canvas is immediate-mode: nothing you draw is remembered. There are no objects on screen, only pixels you painted. Every animation you ever write is a consequence of that one fact — you will redraw the entire world, from scratch, sixty times a second.",
+    k:["Make a folder with <code>index.html</code> and <code>main.js</code>. No framework, no bundler, no npm. Open it with a local server or just double-click the file.",
+       "Get a 2D context and draw a filled rectangle, a stroked circle, and a line.",
+       "Change the canvas <code>width</code>/<code>height</code> attributes vs its CSS width. Observe the stretching. Write down in your log why they're different.",
+       "Handle high-DPI: set the attribute size to <code>cssSize * devicePixelRatio</code> and scale the context. Confirm your circle stops looking blurry."],
+    r:[R.canvas, R.shapes] },
+
+  { t:"Your first frame loop", m:90,
+    w:"requestAnimationFrame hands you the wheel just before the browser paints. It's not a timer — it's a synchronisation point. Getting comfortable with 'a function that schedules itself' is the whole mental shift.",
+    k:["Write a loop: a function that draws, then calls <code>requestAnimationFrame</code> on itself.",
+       "Move a square 2 pixels right each frame.",
+       "Deliberately delete the <code>clearRect</code> call. Watch it smear. This is the best demonstration of immediate mode you will get — keep the smear for ten seconds before you fix it.",
+       "Add a frame counter and print it to the page. Note the number you settle at."],
+    r:[R.raf] },
+
+  { t:"Delta time", m:90,
+    w:"Moving 2px per frame means your square travels at a different speed on a 60Hz laptop and a 144Hz monitor. This is the single most common bug in hobby animation code, and the fix is to think in pixels-per-second, never pixels-per-frame.",
+    k:["Capture the timestamp rAF passes you. Compute <code>dt</code> as the gap since the last frame.",
+       "Convert your square to a speed of 200 px/sec. Multiply by <code>dt/1000</code>.",
+       "Open DevTools → Performance → CPU throttling → 6× slowdown. Confirm the square still crosses the screen in the same wall-clock time.",
+       "Log the largest <code>dt</code> you see. Switch browser tabs for five seconds and log it again. Write down what you saw."],
+    r:[R.raf, R.devtools] },
+
+  { t:"Velocity and bounce", m:90,
+    w:"A ball with a position and a velocity is the smallest interesting simulation there is. Everything from particles to physics engines is this, repeated.",
+    k:["Make a ball object: <code>{x, y, vx, vy, r}</code>. Update position by velocity × dt.",
+       "Bounce off all four walls by negating the relevant velocity component.",
+       "Fix the tunnelling bug: clamp the position back inside the wall when you bounce, or it can stick.",
+       "Add gravity (a constant added to <code>vy</code> each second) and restitution (multiply velocity by 0.8 on bounce). Watch it settle."],
+    r:[] },
+
+  { t:"Many balls, and the update/render split", m:90,
+    w:"Once there's more than one thing, you need a rule for where logic lives. The rule: update() changes state and draws nothing; render() draws and changes nothing. Keeping these apart is what will later let you record a search and replay it.",
+    k:["Hold 200 balls in an array. Spawn them with random positions and velocities.",
+       "Split your loop into <code>update(dt)</code> and <code>render()</code>. Enforce the rule strictly — no drawing inside update.",
+       "Add an on-screen FPS readout (average the last 30 frames, don't show the raw number, it's noisy).",
+       "Push the count up — 1,000, then 5,000. Find the number where your FPS drops below 60 and write it in your log."],
+    r:[] },
+
+  { t:"Read: Fix Your Timestep", m:90,
+    w:"This is the article that separates people who make animations from people who make engines. It is dense. You are not expected to understand it fully today.",
+    k:["Read the Gaffer on Games article end to end, slowly. Take notes by hand.",
+       "Answer in your log, in your own words: what is the 'spiral of death'?",
+       "Answer: why does a variable timestep make physics non-deterministic?",
+       "Don't write code today if the reading takes the full session. Understanding first."],
+    r:[R.timestep] },
+
+  { t:"The accumulator", m:90,
+    w:"A fixed timestep means your simulation always advances in identical slices, no matter how the frames land. This is how you make behaviour reproducible — and reproducibility is what makes bugs findable.",
+    k:["Implement the accumulator pattern: add dt to an accumulator, and while it exceeds your fixed step (say 16.67ms), run one update and subtract.",
+       "Clamp incoming dt to a maximum (250ms) so a background tab doesn't trigger a hundred catch-up updates.",
+       "Set your fixed step to 100ms so the simulation runs at 10Hz while rendering at 60. Watch the stutter — that's what interpolation exists to fix.",
+       "Note in your log: rendering rate and simulation rate are now separate numbers."],
+    r:[R.timestep] },
+
+  { t:"Pause, resume, step", m:90,
+    w:"A loop you can stop and single-step is a loop you can debug. Every visualizer you build from here needs these controls, and building them now means you never build them again.",
+    k:["Add pause/resume. Remember to reset your <code>last</code> timestamp on resume, or you'll get one enormous dt.",
+       "Add a 'step one frame' button that runs exactly one fixed update while paused.",
+       "Use the Page Visibility API to auto-pause when the tab is hidden.",
+       "Add <code>cancelAnimationFrame</code> on pause rather than an <code>if (paused) return</code> inside the loop. Understand why the second version wastes battery."],
+    r:[R.visibility] },
+
+  { t:"Read: the Game Loop pattern", m:90,
+    w:"Nystrom names the thing you just built and shows you the four or five variants of it, including the ones you shouldn't use. Naming a pattern is what lets you recognise it in someone else's code.",
+    k:["Read the Game Loop chapter.",
+       "Identify which variant your bouncing-balls loop currently is.",
+       "Refactor your loop so it matches the book's structure — a clean <code>processInput / update / render</code> shape.",
+       "In your log: one sentence on when you'd choose a variable timestep on purpose."],
+    r:[R.gameloop] },
+
+  { t:"Read: the Update Method pattern", m:90,
+    w:"Right now your loop knows what a ball is. It shouldn't. Giving every entity its own update() is how a loop stops being about one thing and becomes an engine.",
+    k:["Read the Update Method chapter.",
+       "Give each ball an <code>update(dt)</code> method; the loop just iterates and calls it.",
+       "Add a second entity type that behaves differently — a square that orbits a point, say — and add it to the same array.",
+       "Handle removal correctly: iterate backwards, or filter after the loop. Never splice while iterating forwards."],
+    r:[R.update] },
+
+  { t:"Input: mouse and keyboard", m:90,
+    w:"Input is state, not events. The event tells you something changed; your loop reads the current state. Mixing these up produces the classic bug where holding a key does nothing.",
+    k:["Track mouse position in a variable updated by a <code>mousemove</code> listener. Convert client coords to canvas coords with <code>getBoundingClientRect</code>.",
+       "Click to spawn a ball at the cursor, with velocity away from the canvas centre.",
+       "Keep a <code>keys = {}</code> object updated by keydown/keyup. Read it inside update, not inside the listener.",
+       "Toggle gravity with the G key. Confirm holding it doesn't toggle sixty times."],
+    r:[] },
+
+  { t:"Interpolation and easing", m:90,
+    w:"Linear motion looks mechanical. Everything that feels good on screen — a panel sliding in, a value counting up, a camera following — is a lerp with a curve on it. This is a small amount of maths with a disproportionate payoff.",
+    k:["Write <code>lerp(a, b, t)</code>. Use it to animate a circle from one corner to another over 1.5 seconds.",
+       "Implement three easing functions by hand from the reference: easeOutCubic, easeInOutQuad, and a back/overshoot one.",
+       "Build a tiny tween helper: <code>tween(from, to, ms, ease)</code> that your update loop advances.",
+       "Make a ball smoothly chase the mouse using exponential smoothing rather than a fixed tween. Note the difference in feel."],
+    r:[R.easing] },
+
+  { t:"Rebuild from scratch (no reference)", m:90,
+    w:"You have not learned something until you can produce it without looking. This will be uncomfortable and that discomfort is the entire point of the exercise.",
+    k:["New folder. Rebuild the bouncing-balls demo from an empty file, without opening the old one.",
+       "Target: canvas, fixed-timestep loop, 200 balls, gravity, pause. 60 minutes.",
+       "When you get stuck, note exactly what you couldn't recall <em>before</em> you look it up.",
+       "Compare against the original afterwards. The list of things you forgot is your real syllabus."],
+    r:[] },
+
+  { t:"MILESTONE — ship the ball engine", m:90,
+    w:"Finishing is a skill on its own, and most self-taught engineers never practise it. A thing with a README that a stranger could run is worth ten half-built experiments.",
+    k:["Add a control panel: ball count slider, gravity toggle, restitution slider, pause, reset.",
+       "Respect <code>prefers-reduced-motion</code>: on that setting, don't autoplay.",
+       "Write a README: what it does, what you learned, one thing you'd do differently.",
+       "Push it to GitHub. Yes, really. This is the first of five."],
+    r:[R.motion] },
+
+  /* ---------------- PHASE II — GRID & INPUT ---------------- */
+  { t:"Grid maths", m:90,
+    w:"A grid is a 1D array you agree to read in rows. Every grid bug you will ever have comes from getting this conversion wrong, so get it boringly solid now, on its own, with tests.",
+    k:["Write <code>idx(r,c)</code>, <code>rowOf(i)</code>, <code>colOf(i)</code> for a grid of known width.",
+       "Write <code>inBounds(r,c)</code>. Test the four corners and one out-of-range value each way.",
+       "Write a <code>neighbours(i)</code> returning the 4 orthogonal neighbours, correctly excluding off-grid ones.",
+       "Deliberately break it: what happens if you use <code>i - 1</code> for 'left' on a cell in column 0? Reproduce the wrap-around bug so you recognise it later."],
+    r:[R.grids] },
+
+  { t:"Rendering a grid with DOM", m:90,
+    w:"DOM elements are heavy but they give you hit-testing, hover, and accessibility for free. Knowing when that trade is worth it is a judgement call you'll make repeatedly.",
+    k:["Build a 40×25 grid of divs using CSS grid and <code>repeat(var(--cols), var(--cell))</code>.",
+       "Create them with a <code>DocumentFragment</code> in one append, not 1,000 individual appends. Time both.",
+       "Store the elements in an array indexed the same way as your data, so <code>cells[i]</code> matches <code>state[i]</code>.",
+       "Write <code>renderCell(i)</code> that derives the element's class entirely from state. Never toggle classes ad hoc from event handlers."],
+    r:[] },
+
+  { t:"Pointer events", m:90,
+    w:"Mouse events don't work on touch. Touch events don't work on mouse. Pointer events unify both, and pointer capture solves the bug where dragging off an element silently stops the drag.",
+    k:["Read the MDN pointer events overview.",
+       "Replace any mousedown/mousemove with pointerdown/pointermove/pointerup.",
+       "Call <code>setPointerCapture</code> on pointerdown. Test: start a drag, move outside the window, release. Confirm it doesn't get stuck.",
+       "Add <code>touch-action: none</code> to the grid and test on a phone or in device emulation. Confirm the page stops scrolling as you drag."],
+    r:[R.pointer, R.capture] },
+
+  { t:"Drag to paint", m:90,
+    w:"On touch, pointermove keeps reporting the element you started on — so the obvious implementation paints exactly one cell and nothing else. The fix is elementFromPoint, and finding this out the hard way is worth an hour.",
+    k:["Paint a cell black on pointerdown.",
+       "Extend to painting on drag using <code>event.target</code>. Test on desktop — it works.",
+       "Test in mobile emulation — it doesn't. Understand why before fixing it.",
+       "Fix with <code>document.elementFromPoint(e.clientX, e.clientY)</code> and use it for both input types."],
+    r:[] },
+
+  { t:"Conway's rules and double buffering", m:90,
+    w:"If you update cells in place, a cell born this generation influences its neighbour in the same generation — and your simulation is wrong in a way that looks almost right. Reading from one buffer and writing to another is the fix, and the pattern recurs everywhere.",
+    k:["Read the rules. Implement <code>countNeighbours(i)</code> — 8 neighbours this time, not 4.",
+       "Write <code>step()</code> that reads <code>current</code> and writes <code>next</code>, then swaps the references.",
+       "Deliberately write the in-place version first and run it. Note how the patterns crawl wrongly.",
+       "Verify correctness with a blinker (3 in a row) — it must oscillate with period 2, forever."],
+    r:[R.life] },
+
+  { t:"Wiring the grid to the loop", m:90,
+    w:"Your simulation ticks on its own schedule, not the browser's. This is the accumulator again, in a new costume — and noticing that it's the same idea is the point of the exercise.",
+    k:["Run <code>step()</code> from your rAF loop at a controllable rate (e.g. 8 generations/second) using an accumulator.",
+       "Add a speed slider from 1 to 60 generations/second.",
+       "Add play/pause and a 'step once' button.",
+       "Only call render after a step actually happened. Rendering an unchanged grid 60 times a second is wasted work."],
+    r:[] },
+
+  { t:"Patterns and seeding", m:90,
+    w:"Fixtures make a simulation testable. A glider that moves diagonally and stays intact for 100 generations proves your neighbour counting is right in a way that eyeballing never will.",
+    k:["Add buttons: clear, randomise (with a density slider), and 'glider'.",
+       "Place a glider programmatically and verify it travels diagonally without deforming.",
+       "Add a generation counter and a live-cell counter.",
+       "Try a Gosper glider gun from the wiki. If your implementation is correct it will run forever; if not, it'll break within 60 generations."],
+    r:[R.life] },
+
+  { t:"The same grid on canvas", m:90,
+    w:"Now render identical state two ways and compare. This is how you build an instinct for cost rather than repeating a rule you read somewhere.",
+    k:["Add a canvas renderer for the same grid data: one <code>fillRect</code> per live cell.",
+       "Add a toggle to switch renderers at runtime. The model code must not change at all — if it does, your separation was leaky.",
+       "Benchmark both at 100×100 and 300×300. Record numbers in your log.",
+       "Optimise the canvas version: batch all live cells into one path, or fill the background once and only draw live cells."],
+    r:[] },
+
+  { t:"Edges: wrap, clamp, or die", m:90,
+    w:"Boundary conditions are where grid code goes wrong, and they're a design decision, not a detail. Making it explicit and switchable forces you to actually decide.",
+    k:["Implement toroidal wrapping (edges connect) as an option.",
+       "Implement clamped edges (off-grid counts as dead) as the other option.",
+       "Add a toggle and confirm a glider wraps around in one mode and dies at the wall in the other.",
+       "Note the performance cost of the modulo in the wrapping version."],
+    r:[] },
+
+  { t:"Buffer day", m:90,
+    w:"Slack is a feature. If you're on schedule, use today to strengthen the weakest thing you've built rather than starting something new.",
+    k:["If behind: catch up. That's the whole task.",
+       "If on track: pick the ugliest function you've written so far and rewrite it clean.",
+       "Reread your logs from days 1–22. Note anything you wrote down and have since forgotten.",
+       "Re-derive <code>idx</code>, <code>rowOf</code>, <code>colOf</code> from memory on paper."],
+    r:[] },
+
+  { t:"Model and view, properly separated", m:90,
+    w:"The discipline you're building: state is the truth, the DOM is a projection of it. Once you can rebuild the entire view from state alone, undo, replay, and save/load all become nearly free.",
+    k:["Ensure every visual property comes from a state array. No element should hold information the model doesn't have.",
+       "Write <code>renderAll()</code> that redraws everything from state. Call it after any bulk change.",
+       "Prove the separation: serialise state to JSON, reload the page, paste it back, call renderAll, get an identical screen.",
+       "Add save/load to a text box using that serialisation."],
+    r:[] },
+
+  { t:"Brush modes", m:90,
+    w:"Multiple tools sharing one drag handler is where event code turns into spaghetti. The cure is a single applyBrush(i) that reads the current mode, rather than a branch inside every listener.",
+    k:["Add three brushes: draw, erase, toggle. One segmented control, one active mode in state.",
+       "Route every paint through a single <code>applyBrush(i)</code>.",
+       "Add shift-drag and right-drag as erase shortcuts. Suppress the context menu.",
+       "Make sure a drag that starts on an already-live cell doesn't flicker between states as it moves."],
+    r:[] },
+
+  { t:"Keyboard, focus, and reduced motion", m:90,
+    w:"The quality floor. It costs an hour now and it's the difference between a demo and something you'd put your name on.",
+    k:["Add keyboard shortcuts: space = play/pause, S = step, C = clear, R = randomise.",
+       "Give every control a visible <code>:focus-visible</code> outline and tab through the whole page.",
+       "Respect <code>prefers-reduced-motion</code>: no autoplay, no transitions.",
+       "Don't make 1,000 grid cells individually tabbable. Understand why that would be worse, not better."],
+    r:[R.motion] },
+
+  { t:"MILESTONE — ship Life", m:90,
+    w:"Second shipped project. You now have a grid, an input system, and a tick loop — which is, structurally, most of the pathfinder already.",
+    k:["Final pass: layout, spacing, a real title, sensible defaults on load.",
+       "README with a screenshot and the DOM-vs-canvas numbers you measured.",
+       "Push to GitHub.",
+       "In your log: list every piece of this project you could rebuild from memory tomorrow, and every piece you couldn't."],
+    r:[] },
+
+  /* ---------------- PHASE III — RECORD & REPLAY ---------------- */
+  { t:"The central idea: compute, then replay", m:90,
+    w:"Here is the trick that makes every algorithm visualizer work. Do not animate the algorithm. Run the algorithm to completion, recording what it did as a list of events, then animate the list. The algorithm stays clean, the animation stays simple, and pause, speed, and scrubbing become trivial.",
+    k:["Write bubble sort on an array of 30 numbers. Plain, no rendering.",
+       "Add a <code>trace</code> array. Push <code>{type:'compare', i, j}</code> and <code>{type:'swap', i, j}</code> as they happen.",
+       "Confirm the sort still returns a correctly sorted array and the trace has the length you'd expect.",
+       "In your log, write down why this beats putting <code>await sleep(50)</code> inside the sort. List three specific reasons."],
+    r:[] },
+
+  { t:"Replaying a trace", m:90,
+    w:"The replayer is dumb on purpose. It knows nothing about sorting — it applies events to a copy of the starting state. That ignorance is what lets you plug any algorithm into it later.",
+    k:["Copy the original array. Write <code>applyEvent(ev)</code> that mutates the copy for swaps and records highlights for compares.",
+       "Drive the replay from your rAF loop, one event per frame.",
+       "Add a reset that restores the original array and rewinds the event index to 0.",
+       "Confirm: replaying the whole trace produces exactly the sorted array."],
+    r:[] },
+
+  { t:"Drawing bars", m:90,
+    w:"Straightforward rendering, but it's the first time your render function reads two sources — the data and the current highlight state.",
+    k:["Render the array as vertical bars on canvas, height proportional to value.",
+       "Colour the two indices in the current compare event differently.",
+       "Handle arbitrary array lengths: bar width = canvas width / n, with a minimum of 1px.",
+       "Test with n = 10, 100, and 500."],
+    r:[] },
+
+  { t:"Animating the swap", m:90,
+    w:"Until now the bars teleport. Making two bars glide past each other means the render function stops reading state directly and starts reading state plus 'how far through the current event are we' — the same interpolation idea from day 12, applied to a discrete algorithm.",
+    k:["Give the replayer a fractional progress value within the current event, not just an integer index.",
+       "During a swap, draw the two bars at positions interpolated between their old and new slots.",
+       "Apply an easing curve to that interpolation and compare it against linear.",
+       "Confirm that at instant speed the interpolation is skipped entirely rather than silently costing you frames."],
+    r:[R.easing] },
+
+  { t:"Insertion and selection sort", m:90,
+    w:"Two more algorithms through the same interface. If you have to change the replayer to make them work, your event format is wrong — and finding that out now is much cheaper than finding out at day 60.",
+    k:["Implement both, emitting the same event types.",
+       "Add an algorithm dropdown. The replayer must not change.",
+       "Compare event counts on the same input. Record the numbers.",
+       "Run each on already-sorted input. Note which one collapses to near-linear and why."],
+    r:[] },
+
+  { t:"Merge sort", m:90,
+    w:"Merge sort doesn't swap — it overwrites. Your event vocabulary was built around swaps, so it will need a new event type, and this is your first taste of an abstraction meeting a case it wasn't designed for.",
+    k:["Implement merge sort recursively.",
+       "Add a <code>{type:'write', i, value}</code> event and teach the replayer to apply it.",
+       "Verify the replay ends sorted. Off-by-ones in the merge step will show up here immediately.",
+       "Optionally emit range markers so you can shade the sub-array being merged."],
+    r:[] },
+
+  { t:"Quicksort", m:90,
+    w:"Pivots make the visualisation genuinely informative — you can watch the partitioning. It's also the algorithm most likely to expose a subtle recursion bug.",
+    k:["Implement quicksort with Lomuto partitioning, emitting a <code>{type:'pivot', i}</code> event.",
+       "Colour the pivot distinctly during replay.",
+       "Feed it an already-sorted array and watch it degrade toward O(n²). Count the events.",
+       "Switch to a random or median-of-three pivot. Count again. Same input, different curve."],
+    r:[] },
+
+  { t:"Pace control — the accumulator, again", m:90,
+    w:"Third time you've written this. That's deliberate. When you see it in the pathfinder on day 67, it should feel like reaching for a tool you own rather than solving a problem.",
+    k:["Add a speed slider driving events-per-frame, supporting fractional rates below 1.",
+       "Accumulate fractional steps so slow speeds are smooth rather than stuttery.",
+       "Add an 'instant' setting that applies the whole trace in one frame.",
+       "Confirm the finished array is identical at every speed. If it isn't, your replay has state leaking somewhere."],
+    r:[] },
+
+  { t:"Scrubbing", m:90,
+    w:"The payoff for compute-then-replay: you can move to any point in time by replaying from zero. Try imagining how you'd implement this with sleep() inside the sort and you'll understand why the pattern is worth its weight.",
+    k:["Add a scrub slider from 0 to trace.length.",
+       "Implement <code>seek(n)</code>: reset to the original array, apply the first n events, render once.",
+       "Make dragging the scrubber smooth even for a 50,000-event trace. Measure it before optimising.",
+       "Add step-forward and step-back buttons built on top of seek."],
+    r:[] },
+
+  { t:"Buffer day", m:90,
+    w:"You're a third of the way. Consolidate rather than accumulate.",
+    k:["Catch up if behind.",
+       "Otherwise: implement one more sort (heapsort, if you want a head start on next phase) through the same interface.",
+       "Reread days 29–37 in your log.",
+       "Explain compute-then-replay out loud, to a person or a rubber duck, in under two minutes."],
+    r:[] },
+
+  { t:"Stats and instrumentation", m:90,
+    w:"Numbers turn a pretty animation into a teaching tool. This is also the habit that makes you the person on a team who can say why something is slow instead of guessing.",
+    k:["Display live counts: comparisons, writes, array accesses.",
+       "Time the sort itself with <code>performance.now()</code>, separately from the animation.",
+       "Build a small comparison table: run all five algorithms on identical input, tabulate the counts.",
+       "Note where the theoretical Big-O and your measured numbers disagree, and why."],
+    r:[R.bigo] },
+
+  { t:"Design pass", m:90,
+    w:"Visual judgement is a learnable skill and almost nobody practises it deliberately. One hour of restraint — fewer colours, one good typeface, consistent spacing — outperforms any amount of gradient.",
+    k:["Pick two typefaces: one for headings, one for numbers. Set a type scale and stick to it.",
+       "Pick five colours maximum, including background. Give each a job and never reuse it for a second job.",
+       "Use a spacing scale (4/8/16/24/32) rather than arbitrary pixel values.",
+       "Remove one element. Then remove one more."],
+    r:[] },
+
+  { t:"Buffer / hardening", m:90,
+    w:"Edge cases are where the difference between working and robust lives.",
+    k:["Test with n = 1, n = 2, and an array that's already sorted, for every algorithm.",
+       "Test changing algorithm mid-animation. Fix what breaks.",
+       "Test resizing the window mid-animation.",
+       "Fix every bug you found before moving on."],
+    r:[] },
+
+  { t:"MILESTONE — ship the sorting visualizer", m:90,
+    w:"Third project. You now own the exact architecture the pathfinder uses — the remaining work is graph theory, not rendering.",
+    k:["Final polish, README, screenshot.",
+       "Push to GitHub.",
+       "Write a short post — even just the README — explaining compute-then-replay to someone who hasn't seen it.",
+       "In your log: what would you now do differently in the Game of Life project?"],
+    r:[] },
+
+  /* ---------------- PHASE IV — STRUCTURES & GRAPHS ---------------- */
+  { t:"Cost, measured not assumed", m:90,
+    w:"You're about to choose data structures based on their complexity. Do it with numbers you generated yourself rather than a table you memorised.",
+    k:["Benchmark: <code>array.shift()</code> vs an index-based queue head, on 100,000 items. Expect a dramatic difference.",
+       "Benchmark: <code>Object</code> vs <code>Map</code> vs array for integer keys, 1M lookups.",
+       "Benchmark: <code>Array(n).fill(0)</code> vs <code>new Int32Array(n)</code> for allocation and access.",
+       "Record all numbers in your log. You will make design decisions from these on day 75."],
+    r:[R.bigo, R.typed] },
+
+  { t:"Queues and stacks", m:90,
+    w:"BFS and DFS are the same algorithm with a different container. Once you see that, half of graph traversal stops being two things to memorise.",
+    k:["Implement a queue with an array plus a head index. Never call shift().",
+       "Implement a stack (an array with push/pop is already one).",
+       "Write one traversal function that takes the container as a parameter, then produces BFS or DFS depending on what you pass in.",
+       "In your log: one sentence on why FIFO gives you shortest paths and LIFO doesn't."],
+    r:[] },
+
+  { t:"Binary heap — the idea", m:90,
+    w:"A heap is a tree stored in a flat array, where a node at index n has children at 2n+1 and 2n+2. That's the entire trick. Draw it before you type it — people who skip this step write heaps that almost work.",
+    k:["On paper, draw the array [5,9,7,12,11,8] as a tree using the index rule.",
+       "Verify by hand that it satisfies the min-heap property.",
+       "Write down the parent formula and confirm it against your drawing for indices 3, 4, and 5.",
+       "Write only the class skeleton in code today: constructor, <code>size</code> getter, empty push and pop."],
+    r:[] },
+
+  { t:"Heap — push and sift up", m:90,
+    w:"Insertion is: put it at the end, then walk it upward while it's smaller than its parent. Small function, easy to get subtly wrong.",
+    k:["Implement <code>push(item)</code> with sift-up.",
+       "Test: push 1,000 random numbers, then verify <code>a[0]</code> is the true minimum.",
+       "Write an <code>isValidHeap()</code> checker that walks the array and asserts the heap property. Run it after every push.",
+       "Deliberately break the parent formula (use <code>n/2</code> instead of <code>(n-1)>>1</code>) and watch your checker catch it."],
+    r:[] },
+
+  { t:"Heap — pop and sift down", m:90,
+    w:"Removal is: take the root, move the last element into its place, then walk it downward toward whichever child is smaller. The 'whichever child is smaller' part is the bug everyone writes.",
+    k:["Implement <code>pop()</code> with sift-down.",
+       "Handle the two edge cases explicitly: empty heap, single-element heap.",
+       "Test: push 1,000 randoms, pop them all, confirm the output is sorted ascending.",
+       "Compare against <code>[...arr].sort((a,b)=>a-b)</code> element by element, automatically."],
+    r:[] },
+
+  { t:"Heap — hardening", m:90,
+    w:"A priority queue with a rare bug produces paths that are almost optimal, which is the worst kind of wrong because you won't notice.",
+    k:["Add a comparator so the heap can order objects by any field.",
+       "Fuzz test: 10,000 random pushes and pops interleaved, validating the heap property throughout.",
+       "Test with duplicate priorities. Confirm nothing is lost.",
+       "Benchmark against a naive 'sort the array every insert' priority queue at n = 10,000."],
+    r:[] },
+
+  { t:"Grids as graphs", m:90,
+    w:"The conceptual jump: a grid is not a special case, it's an implicit graph. Cells are nodes, adjacency is edges, and the edges are computed on demand instead of stored. Every graph algorithm applies unchanged.",
+    k:["Read the Red Blob Games page on grids and graphs.",
+       "Reuse your <code>neighbours(i)</code> from day 15, now with walls excluded.",
+       "Add 8-directional neighbours with a corner-cutting rule: a diagonal is only legal if both adjacent orthogonals are open.",
+       "Draw a 5×5 grid with two walls on paper and list the edges by hand. Confirm your function agrees."],
+    r:[R.grids] },
+
+  { t:"BFS and path reconstruction", m:90,
+    w:"The parent-pointer trick: as you discover each node, record who discovered it. Walk that chain backwards from the goal and you have the path. This one idea is shared by every algorithm in this phase.",
+    k:["Implement BFS on a grid defined as a multi-line string (# for wall, S and G for endpoints).",
+       "Maintain a <code>prev</code> array. Reconstruct and print the path.",
+       "Return the visit order as an array — that's your trace for animation later.",
+       "Verify the path length equals the BFS distance to the goal. If they differ, your reconstruction is wrong."],
+    r:[R.astar] },
+
+  { t:"DFS, and why its paths are bad", m:90,
+    w:"DFS is the cautionary tale of the set. It reaches the goal while checking fewer cells, which looks impressive until you see the route.",
+    k:["Implement iterative DFS with an explicit stack.",
+       "Compare against BFS on the same maze: cells checked, and path length.",
+       "Find the subtle bug: in iterative DFS, a node can be pushed multiple times with different parents. Work out why the path is still valid.",
+       "In your log: when would you actually choose DFS?"],
+    r:[] },
+
+  { t:"Read: Introduction to A*", m:90,
+    w:"Red Blob Games is the best explanation of pathfinding that exists in any medium. Read, don't code.",
+    k:["Read the introduction end to end, playing with every interactive diagram.",
+       "Answer in your log: what does the frontier represent?",
+       "Answer: what exactly does the heuristic add to Dijkstra?",
+       "Answer: what does 'admissible' mean and what breaks if a heuristic isn't?"],
+    r:[R.astar] },
+
+  { t:"Dijkstra", m:90,
+    w:"BFS with a priority queue and a cost per edge. Your heap finally gets used for real, and if there's a bug in it, today is when you find out.",
+    k:["Add per-cell entry costs to your grid format (digits 1–9).",
+       "Implement Dijkstra using your heap, keyed on cost-so-far.",
+       "Handle stale heap entries: when you pop a node you've already settled, skip it. Understand why this is simpler than decrease-key.",
+       "Verify: on a uniform-cost grid, Dijkstra's path length must equal BFS's exactly."],
+    r:[R.astarimpl] },
+
+  { t:"A*", m:90,
+    w:"One added term in one line. The result is a search that checks 50 cells where Dijkstra checks 1,800, for an identical answer. Very few one-line changes buy that much.",
+    k:["Add Manhattan distance as the heuristic. Priority becomes cost-so-far + estimate.",
+       "Compare cells-checked against Dijkstra on an open grid. Record both numbers.",
+       "Multiply the heuristic by 3 (making it inadmissible) and check whether the path is still optimal. Record what happens.",
+       "Switch to octile distance when diagonals are enabled, and confirm the path stays optimal."],
+    r:[R.astar, R.astarimpl] },
+
+  { t:"Greedy best-first, and breaking things", m:90,
+    w:"Deliberately building the wrong algorithm teaches more than building the right one. Greedy shows you exactly what the cost-so-far term was buying you.",
+    k:["Implement greedy best-first: priority is the heuristic alone.",
+       "Find a maze where greedy is dramatically faster than A* and produces a much worse path. Save that maze.",
+       "Tabulate all five algorithms on it: cells checked, path length, path cost.",
+       "In your log: state precisely which term each algorithm is missing and what that costs."],
+    r:[] },
+
+  { t:"Bidirectional BFS", m:90,
+    w:"Two frontiers meeting in the middle. Conceptually simple, fiddly to get right — the meeting condition and the two-piece path reconstruction both invite off-by-ones.",
+    k:["Run two BFS frontiers, alternating one expansion each.",
+       "Detect the meeting point: a node discovered by both sides.",
+       "Reconstruct: walk backwards from the meeting node on one side, forwards on the other, and join them without duplicating the meeting node.",
+       "Verify the total path length matches plain BFS. If it's off by one, you duplicated the join."],
+    r:[] },
+
+  { t:"Buffer / re-derive the heap", m:90,
+    w:"Spaced repetition on the one structure you'll be expected to know cold.",
+    k:["Rewrite the binary heap from an empty file, no reference. Time yourself.",
+       "Rerun your fuzz test against the new version.",
+       "Catch up on anything unfinished in this phase.",
+       "Reread your notes from day 53."],
+    r:[] },
+
+  { t:"MILESTONE — a headless pathfinder", m:90,
+    w:"No UI at all. Proving the algorithms in isolation means that when the visual version misbehaves later, you'll know the bug is in the rendering. This is how you keep debugging tractable.",
+    k:["One Node script: takes a maze as a multi-line string, runs all five algorithms, prints an ASCII map of the path plus a stats table.",
+       "Add assertions: BFS length must be minimal; Dijkstra and A* costs must match exactly.",
+       "Run it on ten randomly generated mazes and confirm every assertion holds.",
+       "Commit it. This file is your reference implementation for the next two weeks."],
+    r:[] },
+
+  /* ---------------- PHASE V — THE PATHFINDER ---------------- */
+  { t:"Design on paper", m:90,
+    w:"Ninety minutes of planning saves a week of refactoring. Decide the state shape before you write a line, because state shape is the one thing that's expensive to change later.",
+    k:["Write down every piece of state: grid dimensions, walls, weights, start, goal, current algorithm, animation position.",
+       "Decide which arrays hold what, and their types. Justify each choice from your day-43 benchmarks.",
+       "Sketch the UI on paper. Where do controls live? What's visible at once?",
+       "List the functions you'll need and what each takes and returns. Do not write implementations."],
+    r:[] },
+
+  { t:"Grid, sized to the window", m:90,
+    w:"Responsive grids are quietly annoying: you must derive the cell count from available space, and decide what happens to existing state on resize.",
+    k:["Compute rows and columns from the container size and a target cell size.",
+       "Build the DOM grid using the day-16 approach.",
+       "Handle resize with a debounce, and only rebuild if the dimensions actually changed.",
+       "Decide and implement your resize policy: preserve walls, or reset. Write the reason in a comment."],
+    r:[] },
+
+  { t:"Painting walls", m:90,
+    w:"Straight reuse of days 17–18 and day 26. If this takes the full session, that's your signal about what didn't stick.",
+    k:["Wire up pointer events with capture and elementFromPoint.",
+       "Implement brush modes: wall, weighted terrain, erase.",
+       "Prevent painting over start and goal.",
+       "Add shift-drag and right-drag to erase."],
+    r:[] },
+
+  { t:"Draggable endpoints", m:90,
+    w:"The interaction that makes the tool feel alive. It's also the first place where two drag behaviours share one handler, so the state machine has to be explicit.",
+    k:["Detect pointerdown on start or goal and enter a distinct drag mode.",
+       "Move the endpoint as the pointer moves; refuse to drop it on a wall.",
+       "Re-render only the two affected cells, not the whole grid.",
+       "If a search has already run, re-solve instantly on each move. This is why compute-then-replay matters — it's nearly free."],
+    r:[] },
+
+  { t:"First search, animated", m:90,
+    w:"Port the headless BFS in, unchanged, and drive it with your replayer. If you have to modify the algorithm to animate it, something in your architecture is wrong.",
+    k:["Import BFS from your day-58 script with no changes to its logic.",
+       "Animate the visit order one cell per frame.",
+       "Trace the path afterwards as a second animation phase.",
+       "Verify the animated result matches the headless output exactly."],
+    r:[] },
+
+  { t:"All five algorithms", m:90,
+    w:"If the architecture is right, this is a dropdown and a switch statement. If it isn't, today will hurt — and either outcome is useful information.",
+    k:["Add the algorithm selector. Every algorithm returns the same shape: <code>{order, dist, path}</code>.",
+       "Confirm every algorithm animates through the identical replay code.",
+       "Write a one-line description for each and show it under the selector.",
+       "Test switching algorithms mid-animation."],
+    r:[] },
+
+  { t:"Weighted terrain", m:90,
+    w:"Weights are what make Dijkstra and A* visibly different from BFS. Without them the whole comparison is invisible and the tool teaches nothing.",
+    k:["Add a rough-terrain brush with an entry cost of 5.",
+       "Render it distinctly — a hatch pattern rather than a solid colour, so you can still see search shading through it.",
+       "Show both path length and path cost in the stats.",
+       "Find a layout where BFS and A* return the same length but different costs. That single screen is the best thing this tool can show."],
+    r:[] },
+
+  { t:"Shading the search", m:90,
+    w:"Colouring visited cells by distance from the start turns the animation into a contour map. Suddenly each algorithm has a recognisable silhouette — this is the difference between a demo and an explanation.",
+    k:["Build a colour ramp: an array of RGB stops plus an interpolation function.",
+       "Quantise into 12–16 bands so contour lines emerge instead of a smooth blur.",
+       "Colour each visited cell by its distance from start, normalised to the maximum found.",
+       "Compare the shapes: BFS makes rings, A* makes a cone, greedy makes a dart. Screenshot all three."],
+    r:[] },
+
+  { t:"Pace control", m:90,
+    w:"Fourth time. It should take twenty minutes now. If it does, that's the clearest measurable evidence of progress in this whole programme.",
+    k:["Speed slider with fractional accumulation.",
+       "'Skip to result' that applies the remaining trace instantly.",
+       "Clear-search and clear-grid as separate actions.",
+       "Confirm the final state is byte-identical at every speed."],
+    r:[] },
+
+  { t:"Stats and status", m:90,
+    w:"Interface copy is design work. 'No route. The target is walled off from the start' is a better error than 'Error: path not found', and writing the good version is a skill.",
+    k:["Display: cells checked, path steps, path cost, compute time.",
+       "Write a real empty state for the no-path case, explaining what to do about it.",
+       "Add a colour legend mapping the ramp to distance.",
+       "Reread every string in your UI. Rewrite anything that reads like a system message."],
+    r:[] },
+
+  { t:"Maze generation", m:90,
+    w:"Recursive division is elegant and short, and implementing it from a written description rather than from code is a genuinely different skill from anything else in this programme.",
+    k:["Read Jamis Buck's article. Understand the even-wall / odd-gap parity trick before coding.",
+       "Implement recursive division for your grid.",
+       "Handle the base case (chambers too small to divide) and clear the cells around start and goal.",
+       "Add a random-scatter generator too, and compare how differently the algorithms behave on each."],
+    r:[R.maze] },
+
+  { t:"Buffer day", m:90,
+    w:"Almost there. Fix, don't add.",
+    k:["Catch up if behind.",
+       "Otherwise: fix every bug on your list before adding anything new.",
+       "Test on a phone. Fix what's broken there.",
+       "Test at a tiny window size and a very large one."],
+    r:[] },
+
+  { t:"Diagonals", m:90,
+    w:"A small feature with a subtle rule attached: without a corner-cutting check, your paths will slip diagonally between two touching walls, which looks wrong and is wrong.",
+    k:["Add a diagonal-movement toggle.",
+       "Implement the corner rule: a diagonal move requires both adjacent orthogonal cells to be open.",
+       "Switch the heuristic to octile distance when diagonals are on.",
+       "Verify A* still returns optimal paths. Test specifically against a diagonal wall of single cells."],
+    r:[] },
+
+  { t:"MILESTONE — your pathfinder", m:90,
+    w:"Fourth shipped project, and the one you said you couldn't read four months ago. Now you've written it.",
+    k:["Final pass: defaults, layout, copy, README.",
+       "Push to GitHub.",
+       "In your log, write down the three hardest bugs and how you found each one.",
+       "Do not open my version yet. Day 79."],
+    r:[] },
+
+  /* ---------------- PHASE VI — SPEED & POLISH ---------------- */
+  { t:"Profiling for real", m:90,
+    w:"Optimising without measuring is superstition. The Performance panel is the single highest-leverage tool in a browser and most developers never learn to read it.",
+    k:["Record a profile of your pathfinder running a large search.",
+       "Identify the top three costs. Predict them first, then check — note where you were wrong.",
+       "Find any layout thrashing (alternating style reads and writes) in the flame chart.",
+       "Write down your three biggest costs before optimising anything."],
+    r:[R.perf, R.render] },
+
+  { t:"A particle system", m:90,
+    w:"You need a workload that actually breaks. The pathfinder is too small to teach you anything about performance; 50,000 particles will.",
+    k:["10,000 particles on canvas with position, velocity, life, and colour.",
+       "Push the count until you drop below 60fps. Record the number.",
+       "Profile it. Where does the time actually go — maths, or drawing?",
+       "Try one obvious fix, measure, and record whether it helped."],
+    r:[] },
+
+  { t:"Making it fast", m:90,
+    w:"Three techniques that cover most real-world wins: don't allocate in the hot loop, use typed arrays for numeric data, and batch your DOM writes.",
+    k:["Convert particle state from an array of objects to parallel typed arrays. Measure before and after.",
+       "Remove every allocation from the update loop — no object literals, no array methods that create new arrays.",
+       "Add object pooling for dead particles. Measure again.",
+       "Record every number. Note which optimisation was worth its complexity and which wasn't."],
+    r:[R.typed] },
+
+  { t:"Layout thrash and the render path", m:90,
+    w:"The most common performance bug in DOM-based visualisations, and it's invisible unless you know its shape in the profiler.",
+    k:["Read the rendering-performance article.",
+       "Deliberately write a loop that reads <code>offsetHeight</code> and then sets a style, per element. Profile it.",
+       "Fix it by batching all reads, then all writes. Measure the difference.",
+       "Audit your Game of Life and pathfinder for the same pattern."],
+    r:[R.render] },
+
+  { t:"A real design pass", m:90,
+    w:"Return to your best project and treat visual design as engineering: constraints, systems, and defensible choices rather than taste.",
+    k:["Pick your strongest project. Define a token system: 5 colours, 2 typefaces, one spacing scale.",
+       "Rebuild the interface using only those tokens. Anything that doesn't fit either gets a token or gets cut.",
+       "Apply Chanel's rule: remove one element before you call it done.",
+       "Screenshot before and after, side by side, in your log."],
+    r:[] },
+
+  { t:"Accessibility and the quality floor", m:90,
+    w:"The last five percent that separates a portfolio piece from a toy. It's checkable, teachable, and most candidates skip it entirely.",
+    k:["Tab through every project. Every interactive element must be reachable with a visible focus ring.",
+       "Verify colour contrast on all text. Fix anything below 4.5:1.",
+       "Honour <code>prefers-reduced-motion</code> everywhere.",
+       "Test each project on a phone, with touch, at 375px wide."],
+    r:[R.motion] },
+
+  { t:"Read the reference implementation", m:90,
+    w:"Today is the day. Open the version you couldn't read in three minutes, four months ago. You now know every technique in it. Read it as a peer reviewing a colleague's code, not as a student.",
+    k:["Read it top to bottom. Annotate every section with what it does — in your own words, not the comments'.",
+       "List every decision you made differently, and decide which of the two you'd defend.",
+       "Find at least two things you'd genuinely improve. They exist.",
+       "In your log: what took three minutes to feel impenetrable, and how long did it take today?"],
+    r:[] },
+
+  { t:"MILESTONE — rebuild the hard part, and look back", m:90,
+    w:"The final test isn't whether you can copy it. It's whether you can produce the difficult piece from understanding. Then write down what happened, because in six months you'll have forgotten how hard the start was.",
+    k:["From memory, rebuild the single hardest component — the heap, the shared best-first engine, or the animation scheduler.",
+       "Test it against your day-58 reference implementation.",
+       "Write a retrospective: what you can now build unaided, what still needs a reference, what you'd learn next.",
+       "Pick the next thing. Suggestions: a small physics engine, a text editor buffer, a toy interpreter, or a query planner."],
+    r:[] }
+  ];
+
+  /* ---------------- state & persistence ----------------
+     Three layers, tried in order:
+       1. localStorage  — survives refresh and reopening the file from disk
+       2. window.storage — Claude's preview sandbox, where localStorage is blocked
+       3. memory        — last resort; the backup file is the real safety net
+     ------------------------------------------------------ */
+  const KEY = "eighty-columns:v1";
+  let state = { done: {}, notes: {}, cur: 1, theme: null };
+  let saveTimer = null;
+
+  const store = {
+    mode: "memory",
+    detect() {
+      try {
+        const probe = "__ec_probe__";
+        window.localStorage.setItem(probe, "1");
+        window.localStorage.removeItem(probe);
+        this.mode = "local";
+        return;
+      } catch (e) { /* blocked or unavailable */ }
+      if (window.storage) this.mode = "claude";
+    },
+    async read() {
+      if (this.mode === "local") return window.localStorage.getItem(KEY);
+      if (this.mode === "claude") {
+        try { const r = await window.storage.get(KEY); return r && r.value; }
+        catch (e) { return null; }
+      }
+      return null;
+    },
+    async write(text) {
+      if (this.mode === "local") {
+        try { window.localStorage.setItem(KEY, text); return true; }
+        catch (e) { return false; }
+      }
+      if (this.mode === "claude") {
+        try { await window.storage.set(KEY, text); return true; }
+        catch (e) { return false; }
+      }
+      return false;
+    }
+  };
+
+  const STORE_MSG = {
+    local:  "Progress is saved in this browser and survives refreshing or reopening the file. Use the backup button before switching browsers or clearing site data.",
+    claude: "Progress is saved in Claude's preview only. Download this file and open it from your own machine to keep progress long-term.",
+    memory: "This browser is blocking storage, so progress will be lost on refresh. Use the backup button to save a file instead."
+  };
+
+  async function load() {
+    store.detect();
+    const raw = await store.read();
+    if (raw) { try { Object.assign(state, JSON.parse(raw)); } catch (e) { /* corrupt, start fresh */ } }
+    const note = document.getElementById("storeNote");
+    note.textContent = STORE_MSG[store.mode];
+    note.classList.toggle("warn", store.mode !== "local");
+  }
+
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      const ok = await store.write(JSON.stringify(state));
+      flash(ok ? "Saved" : "Not saved — use the backup button");
+    }, 400);
+  }
+
+  let flashTimer = null;
+  function flash(msg) {
+    const el = document.getElementById("saved");
+    el.textContent = msg;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => { el.textContent = ""; }, 2200);
+  }
+
+  /* ---------------- backup to a real file ---------------- */
+  function backupToFile() {
+    const payload = JSON.stringify({ format: KEY, saved: new Date().toISOString(), state }, null, 2);
+    const url = URL.createObjectURL(new Blob([payload], { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "roadmap-progress-" + new Date().toISOString().slice(0, 10) + ".json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    flash("Backup downloaded");
+  }
+
+  function restoreFromFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      let incoming;
+      try {
+        const parsed = JSON.parse(reader.result);
+        incoming = parsed && parsed.state ? parsed.state : parsed;
+      } catch (e) { flash("That file isn't valid JSON"); return; }
+
+      if (!incoming || typeof incoming.done !== "object") { flash("That file isn't a progress backup"); return; }
+
+      let n = 0;
+      for (const k in incoming.done) n++;
+      if (!confirm("Replace your current progress with this backup?\n\n" + n + " completed tasks will be restored.")) return;
+
+      state = Object.assign({ done: {}, notes: {}, cur: 1, theme: state.theme }, incoming);
+      save();
+      applyTheme();
+      paintDay();
+      paintTally();
+      flash("Backup restored");
+    };
+    reader.onerror = () => flash("Could not read that file");
+    reader.readAsText(file);
+  }
+
+  /* ---------------- theme ---------------- */
+  function applyTheme() {
+    const dark = state.theme === "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    const b = document.getElementById("theme");
+    b.textContent = dark ? "Light mode" : "Dark mode";
+    b.setAttribute("aria-pressed", String(dark));
+  }
+
+  /* ---------------- helpers ---------------- */
+  const day = n => DAYS[n - 1];
+  const taskKey = (n, i) => n + ":" + i;
+  const isDone = (n, i) => !!state.done[taskKey(n, i)];
+
+  function dayProgress(n) {
+    const total = day(n).k.length;
+    let hit = 0;
+    for (let i = 0; i < total; i++) if (isDone(n, i)) hit++;
+    return hit / total;
+  }
+  const dayComplete = n => dayProgress(n) === 1;
+
+  function phaseOf(n) {
+    return PHASES.find(p => n >= p.from && n <= p.to);
+  }
+
+  function firstUnfinished() {
+    for (let n = 1; n <= DAYS.length; n++) if (!dayComplete(n)) return n;
+    return DAYS.length;
+  }
+
+  /* ---------------- rendering ---------------- */
+  const colsEl = document.getElementById("cols");
+
+  function buildCard() {
+    const frag = document.createDocumentFragment();
+    for (let n = 1; n <= DAYS.length; n++) {
+      const b = document.createElement("button");
+      b.className = "col";
+      b.dataset.n = n;
+      b.title = "Day " + n + " — " + day(n).t;
+      b.setAttribute("aria-label", "Day " + n + ": " + day(n).t);
+      b.appendChild(document.createElement("i"));
+      frag.appendChild(b);
+    }
+    colsEl.appendChild(frag);
+
+    const strip = document.getElementById("phaseStrip");
+    strip.style.gridTemplateColumns = PHASES.map(p => (p.to - p.from + 1) + "fr").join(" ");
+    PHASES.forEach(p => {
+      const b = document.createElement("button");
+      b.textContent = p.n;
+      b.onclick = () => go(p.from);
+      b.dataset.phase = p.n;
+      strip.appendChild(b);
+    });
+  }
+
+  function paintCard() {
+    const kids = colsEl.children;
+    for (let n = 1; n <= DAYS.length; n++) {
+      const el = kids[n - 1], p = dayProgress(n);
+      el.querySelector("i").style.height = Math.round(p * 100) + "%";
+      el.classList.toggle("done", p === 1);
+      el.classList.toggle("partial", p > 0 && p < 1);
+      el.classList.toggle("cur", n === state.cur);
+    }
+    const cp = phaseOf(state.cur).n;
+    for (const b of document.getElementById("phaseStrip").children) {
+      b.dataset.on = b.dataset.phase === cp ? "1" : "0";
+    }
+  }
+
+  function paintTally() {
+    let doneDays = 0;
+    for (let n = 1; n <= DAYS.length; n++) if (dayComplete(n)) doneDays++;
+    document.getElementById("tDays").textContent = doneDays;
+    document.getElementById("tHours").textContent = Math.round(doneDays * 1.5);
+    document.getElementById("tPct").textContent = Math.round((doneDays / DAYS.length) * 100) + "%";
+  }
+
+  function paintDay() {
+    const n = state.cur, d = day(n);
+    document.getElementById("dNum").textContent = n;
+    document.getElementById("dPhase").textContent = phaseOf(n).n + " · day " + n + " of 80";
+    document.getElementById("dTitle").textContent = d.t;
+    document.getElementById("dMins").textContent = "~" + d.m + " min";
+    document.getElementById("dWhy").textContent = d.w;
+
+    const tw = document.getElementById("dTasks");
+    tw.replaceChildren();
+    d.k.forEach((task, i) => {
+      const lab = document.createElement("label");
+      lab.className = "task";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = isDone(n, i);
+      cb.onchange = () => {
+        if (cb.checked) state.done[taskKey(n, i)] = 1;
+        else delete state.done[taskKey(n, i)];
+        save(); paintCard(); paintTally();
+      };
+      const sp = document.createElement("span");
+      sp.innerHTML = task;
+      lab.append(cb, sp);
+      tw.appendChild(lab);
+    });
+
+    const rw = document.getElementById("dRes");
+    rw.replaceChildren();
+    document.getElementById("dResWrap").style.display = d.r.length ? "" : "none";
+    d.r.forEach(([label, url]) => {
+      const a = document.createElement("a");
+      a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+      const s = document.createElement("span"); s.textContent = label;
+      const em = document.createElement("em");
+      try { em.textContent = new URL(url).hostname.replace(/^www\./, ""); } catch (e) { em.textContent = ""; }
+      a.append(s, em);
+      rw.appendChild(a);
+    });
+
+    const note = document.getElementById("dNote");
+    note.value = state.notes[n] || "";
+
+    document.getElementById("prev").disabled = n === 1;
+    document.getElementById("next").disabled = n === DAYS.length;
+    paintCard();
+  }
+
+  function go(n) {
+    state.cur = Math.max(1, Math.min(DAYS.length, n));
+    save();
+    paintDay();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ---------------- wiring ---------------- */
+  colsEl.addEventListener("click", e => {
+    const b = e.target.closest(".col");
+    if (b) go(+b.dataset.n);
+  });
+  document.getElementById("prev").onclick = () => go(state.cur - 1);
+  document.getElementById("next").onclick = () => go(state.cur + 1);
+  document.getElementById("jump").onclick = () => go(firstUnfinished());
+  document.getElementById("backup").onclick = backupToFile;
+  document.getElementById("restore").onclick = () => document.getElementById("restoreInput").click();
+  document.getElementById("restoreInput").addEventListener("change", e => {
+    const f = e.target.files && e.target.files[0];
+    if (f) restoreFromFile(f);
+    e.target.value = "";
+  });
+  document.getElementById("theme").onclick = () => {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    applyTheme();
+    save();
+  };
+  document.getElementById("dNote").addEventListener("input", e => {
+    const v = e.target.value;
+    if (v.trim()) state.notes[state.cur] = v; else delete state.notes[state.cur];
+    save();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowLeft") go(state.cur - 1);
+    if (e.key === "ArrowRight") go(state.cur + 1);
+  });
+
+  (async () => {
+    buildCard();
+    await load();
+    if (!state.theme) {
+      state.theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    applyTheme();
+    if (!state.cur) state.cur = firstUnfinished();
+    paintDay(); paintTally();
+  })();
+})();
+</script>
+</body>
+</html>
